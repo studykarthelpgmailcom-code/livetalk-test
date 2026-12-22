@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LiveTalk P2P — Free WebRTC Text, Audio & Video</title>
+  <!-- PeerJS (Free WebRTC Signaling Wrapper) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --panel: #131a2a;
+      --panel-2: #1a2338;
+      --border: #26324d;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.45;
+    }
+
+    /* Warning banner for file:// protocol */
+    #protocolWarning {
+      display: none;
+      background: #7c2d12;
+      color: #ffedd5;
+      padding: 10px 16px;
+      font-size: 13px;
+      text-align: center;
+      border-bottom: 1px solid #ea580c;
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 18px;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+    }
+    .brand-dot.online { background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .brand-dot.error { background: var(--red); box-shadow: 0 0 10px var(--red); }
+
+    .id-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 13px;
+    }
+
+    .id-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      color: #60a5fa;
+      font-size: 14px;
+      letter-spacing: 0.4px;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 9px;
+      font-weight: 600;
+      font-size: 13px;
+      padding: 8px 13px;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      transition: background 0.15s, transform 0.08s, opacity 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    button:hover:not(:disabled) { background: #24304a; }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-primary { background: var(--primary); border-color: var(--primary); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-green { background: #16a34a; border-color: #16a34a; }
+    .btn-green:hover:not(:disabled) { background: #15803d; }
+    .btn-red { background: var(--red); border-color: var(--red); }
+    .btn-red:hover:not(:disabled) { background: #dc2626; }
+    .btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 7px; }
+
+    .connect-bar {
+      max-width: 1220px;
+      width: 100%;
+      margin: 14px auto 0;
+      padding: 0 14px;
+    }
+
+    .connect-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .connect-card input {
+      flex: 1;
+      min-width: 180px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 9px;
+      font-size: 14px;
+      outline: none;
+    }
+    .connect-card input:focus { border-color: var(--primary); }
+
+    .status-pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .status-pill.connected {
+      background: rgba(34, 197, 94, 0.15);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.4);
+    }
+
+    main {
+      max-width: 1220px;
+      width: 100%;
+      margin: 14px auto;
+      padding: 0 14px;
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 14px;
+      flex: 1;
+    }
+
+    @media (max-width: 860px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    /* Video Stage */
+    .stage {
+      position: relative;
+      background: #050811;
+      min-height: 360px;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    @media (max-width: 600px) {
+      .stage { min-height: 290px; }
+    }
+
+    #remoteVideo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+
+    #localVideo {
+      position: absolute;
+      bottom: 14px;
+      right: 14px;
+      width: 130px;
+      height: 175px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      background: #111827;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      display: none;
+      transform: scaleX(-1);
+      z-index: 5;
+    }
+    #localVideo.back-cam { transform: scaleX(1); }
+
+    .stage-placeholder {
+      text-align: center;
+      padding: 24px;
+      color: var(--muted);
+      max-width: 340px;
+    }
+
+    .avatar-ring {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      background: var(--panel-2);
+      border: 2px solid var(--border);
+      margin: 0 auto 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 30px;
+    }
+    .avatar-ring.pulsing {
+      border-color: var(--green);
+      animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5); }
+      70% { box-shadow: 0 0 0 18px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+
+    .call-badge {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(11, 15, 25, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      display: none;
+      align-items: center;
+      gap: 7px;
+      z-index: 6;
+    }
+
+    .call-controls {
+      padding: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--panel);
+    }
+
+    .ctrl-off {
+      background: rgba(239, 68, 68, 0.2) !important;
+      border-color: rgba(239, 68, 68, 0.6) !important;
+      color: #fca5a5 !important;
+    }
+
+    /* Chat Panel */
+    .chat-messages {
+      flex: 1;
+      min-height: 300px;
+      max-height: 430px;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      background: #0e1422;
+    }
+
+    .msg {
+      max-width: 82%;
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-size: 14px;
+      word-wrap: break-word;
+    }
+    .msg.me {
+      align-self: flex-end;
+      background: var(--primary);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.peer {
+      align-self: flex-start;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+    .msg.system {
+      align-self: center;
+      max-width: 95%;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 3px 8px;
+      text-align: center;
+    }
+    .msg-time {
+      display: block;
+      font-size: 10px;
+      opacity: 0.72;
+      margin-top: 3px;
+      text-align: right;
+    }
+
+    #typingIndicator {
+      font-size: 12px;
+      color: #60a5fa;
+      padding: 0 14px 6px;
+      background: #0e1422;
+      min-height: 18px;
+    }
+
+    .chat-input-bar {
+      padding: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+      background: var(--panel);
+    }
+
+    .chat-input-bar input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 9px;
+      font-size: 14px;
+      outline: none;
+    }
+    .chat-input-bar input:focus { border-color: var(--primary); }
+
+    /* Under the hood Tech Log */
+    .tech-wrap {
+      max-width: 1220px;
+      width: 100%;
+      margin: 0 auto 20px;
+      padding: 0 14px;
+    }
+
+    details.tech-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+    }
+
+    details.tech-panel summary {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      user-select: none;
+    }
+
+    #techLog {
+      margin-top: 10px;
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #93c5fd;
+      max-height: 160px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+
+    /* Incoming Call Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      width: 100%;
+      max-width: 340px;
+      text-align: center;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+    }
+    .modal h3 { margin-bottom: 6px; font-size: 18px; }
+    .modal p { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    .modal-actions { display: flex; gap: 10px; justify-content: center; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid #475569;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 60;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <div id="protocolWarning">
+    ⚠️ <strong>Note:</strong> आपने यह फाइल सीधे <code>file://</code> से खोली है। ब्राउज़र सिक्योरिटी के कारण कैमरा और माइक सिर्फ <strong>HTTPS</strong> (जैसे Netlify Drop या GitHub Pages) या <code>localhost</code> पर ही काम करेंगे।
+  </div>
+
+  <header>
+    <div class="brand">
+      <span id="serverDot" class="brand-dot"></span>
+      <span>LiveTalk P2P</span>
+      <span style="font-size:11px;font-weight:500;color:var(--muted);">WebRTC Demo</span>
+    </div>
+
+    <div class="id-box">
+      <span style="color:var(--muted);">Your ID:</span>
+      <span id="myIdText" class="id-code">Connecting...</span>
+      <button id="copyIdBtn" class="btn-sm" disabled>Copy ID</button>
+      <button id="copyLinkBtn" class="btn-sm btn-primary" disabled>Copy Invite Link</button>
+    </div>
+  </header>
+
+  <section class="connect-bar">
+    <div class="connect-card">
+      <input id="remoteIdInput" type="text" placeholder="Enter Friend's ID (e.g. talk-48219)" autocomplete="off" />
+      <button id="connectChatBtn" class="btn-primary" disabled>💬 Connect Chat</button>
+      <button id="audioCallBtn" class="btn-green" disabled>📞 Audio Call</button>
+      <button id="videoCallBtn" class="btn-green" disabled>🎥 Video Call</button>
+      <span id="connStatus" class="status-pill">Not Connected</span>
+    </div>
+  </section>
+
+  <main>
+    <!-- Audio / Video Call Panel -->
+    <section class="card">
+      <div class="card-header">
+        <span>Audio / Video Stage</span>
+        <span id="iceStateLabel" style="font-size:12px;color:var(--muted);font-weight:500;">ICE: idle</span>
+      </div>
+
+      <div class="stage">
+        <div id="callBadge" class="call-badge">
+          <span style="width:8px;height:8px;border-radius:50%;background:var(--green);"></span>
+          <span id="callModeText">Live</span>
+          <span id="callTimer">00:00</span>
+        </div>
+
+        <video id="remoteVideo" autoplay playsinline></video>
+        <video id="localVideo" autoplay playsinline muted></video>
+
+        <div id="stagePlaceholder" class="stage-placeholder">
+          <div id="avatarRing" class="avatar-ring">📡</div>
+          <h3 id="stageTitle" style="font-size:16px;color:var(--text);margin-bottom:6px;">Ready for Direct P2P Call</h3>
+          <p id="stageSubtitle" style="font-size:13px;">
+            अपना <strong>Invite Link</strong> दूसरे फोन/लैपटॉप पर खोलें, या सामने वाले की ID डालकर Audio / Video Call शुरू करें।
+          </p>
+        </div>
+      </div>
+
+      <div class="call-controls">
+        <button id="muteBtn" disabled>🎤 Mic On</button>
+        <button id="camBtn" disabled>📷 Cam On</button>
+        <button id="flipCamBtn" disabled>🔄 Flip Cam</button>
+        <button id="endCallBtn" class="btn-red" disabled>✖ End Call</button>
+      </div>
+    </section>
+
+    <!-- Real-Time Text Chat Panel -->
+    <section class="card">
+      <div class="card-header">
+        <span>Real-Time Text Chat (P2P DataChannel)</span>
+        <span id="chatPeerLabel" style="font-size:12px;color:var(--muted);font-weight:500;">Offline</span>
+      </div>
+
+      <div id="chatMessages" class="chat-messages">
+        <div class="msg system">टेक्स्ट चैट बिना कैमरा/माइक परमिशन के भी सीधे Peer-to-Peer चलती है।</div>
+      </div>
+      <div id="typingIndicator"></div>
+
+      <div class="chat-input-bar">
+        <input id="chatInput" type="text" placeholder="Connect first to send message..." disabled />
+        <button id="sendMsgBtn" class="btn-primary" disabled>Send</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Live Technical Inspector so user can see WebRTC working -->
+  <section class="tech-wrap">
+    <details class="tech-panel" open>
+      <summary>🛠️ Live WebRTC Technical Log (देखें अंदर क्या चल रहा है)</summary>
+      <div id="techLog"></div>
+    </details>
+  </section>
+
+  <!-- Incoming Call Popup -->
+  <div id="incomingModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="avatar-ring pulsing" style="margin-bottom:12px;">📲</div>
+      <h3 id="incomingTitle">Incoming Video Call</h3>
+      <p id="incomingFrom">From: ...</p>
+      <div class="modal-actions">
+        <button id="rejectCallBtn" class="btn-red">Decline</button>
+        <button id="acceptCallBtn" class="btn-green">Accept</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    // ==============================
+    // 1. DOM Elements & State
+    // ==============================
+    const serverDot = document.getElementById('serverDot');
+    const myIdText = document.getElementById('myIdText');
+    const copyIdBtn = document.getElementById('copyIdBtn');
+    const copyLinkBtn = document.getElementById('copyLinkBtn');
+    const remoteIdInput = document.getElementById('remoteIdInput');
+    const connectChatBtn = document.getElementById('connectChatBtn');
+    const audioCallBtn = document.getElementById('audioCallBtn');
+    const videoCallBtn = document.getElementById('videoCallBtn');
+    const connStatus = document.getElementById('connStatus');
+    const iceStateLabel = document.getElementById('iceStateLabel');
+
+    const remoteVideo = document.getElementById('remoteVideo');
+    const localVideo = document.getElementById('localVideo');
+    const stagePlaceholder = document.getElementById('stagePlaceholder');
+    const avatarRing = document.getElementById('avatarRing');
+    const stageTitle = document.getElementById('stageTitle');
+    const stageSubtitle = document.getElementById('stageSubtitle');
+    const callBadge = document.getElementById('callBadge');
+    const callModeText = document.getElementById('callModeText');
+    const callTimer = document.getElementById('callTimer');
+
+    const muteBtn = document.getElementById('muteBtn');
+    const camBtn = document.getElementById('camBtn');
+    const flipCamBtn = document.getElementById('flipCamBtn');
+    const endCallBtn = document.getElementById('endCallBtn');
+
+    const chatMessages = document.getElementById('chatMessages');
+    const chatPeerLabel = document.getElementById('chatPeerLabel');
+    const typingIndicator = document.getElementById('typingIndicator');
+    const chatInput = document.getElementById('chatInput');
+    const sendMsgBtn = document.getElementById('sendMsgBtn');
+    const techLog = document.getElementById('techLog');
+
+    const incomingModal = document.getElementById('incomingModal');
+    const incomingTitle = document.getElementById('incomingTitle');
+    const incomingFrom = document.getElementById('incomingFrom');
+    const acceptCallBtn = document.getElementById('acceptCallBtn');
+    const rejectCallBtn = document.getElementById('rejectCallBtn');
+    const toastEl = document.getElementById('toast');
+
+    let peer = null;
+    let myId = '';
+    let dataConn = null;
+    let currentCall = null;
+    let pendingIncomingCall = null;
+    let localStream = null;
+    let currentCallType = 'video'; // 'audio' | 'video'
+    let facingMode = 'user';       // 'user' | 'environment'
+    let isMuted = false;
+    let isCamOff = false;
+    let timerInterval = null;
+    let callSeconds = 0;
+    let typingTimeout = null;
+    let ringInterval = null;
+
+    // Warn if opened via file://
+    if (window.location.protocol === 'file:') {
+      document.getElementById('protocolWarning').style.display = 'block';
+    }
+
+    // ==============================
+    // 2. Utility Functions
+    // ==============================
+    function logTech(msg) {
+      const time = new Date().toLocaleTimeString([], { hour12: false });
+      techLog.textContent += `[${time}] ${msg}\n`;
+      techLog.scrollTop = techLog.scrollHeight;
+    }
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2600);
+    }
+
+    function generateShortId() {
+      const num = Math.floor(10000 + Math.random() * 90000);
+      return `talk-${num}`;
+    }
+
+    function addChatMessage(text, sender = 'system') {
+      const div = document.createElement('div');
+      div.className = `msg ${sender}`;
+      if (sender === 'system') {
+        div.textContent = text;
+      } else {
+        const textNode = document.createElement('span');
+        textNode.textContent = text;
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'msg-time';
+        timeSpan.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        div.appendChild(textNode);
+        div.appendChild(timeSpan);
+      }
+      chatMessages.appendChild(div);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    // Gentle synthesized ringtone (no audio files needed)
+    function startRingtone() {
+      stopRingtone();
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const beep = () => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(520, ctx.currentTime);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.35);
+        };
+        beep();
+        ringInterval = setInterval(beep, 1600);
+        startRingtone._ctx = ctx;
+      } catch (e) {
+        // Browser may block audio before user gesture
+      }
+    }
+
+    function stopRingtone() {
+      if (ringInterval) clearInterval(ringInterval);
+      ringInterval = null;
+      if (startRingtone._ctx) {
+        startRingtone._ctx.close().catch(() => {});
+        startRingtone._ctx = null;
+      }
+    }
+
+    function startTimer() {
+      stopTimer();
+      callSeconds = 0;
+      callTimer.textContent = '00:00';
+      timerInterval = setInterval(() => {
+        callSeconds++;
+        const m = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+        const s = String(callSeconds % 60).padStart(2, '0');
+        callTimer.textContent = `${m}:${s}`;
+      }, 1000);
+    }
+
+    function stopTimer() {
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = null;
+    }
+
+    // ==============================
+    // 3. Initialize PeerJS (Signaling + Free Google STUN)
+    // ==============================
+    function initPeer() {
+      if (typeof Peer === 'undefined') {
+        myIdText.textContent = 'CDN Load Failed';
+        serverDot.className = 'brand-dot error';
+        logTech('ERROR: PeerJS library failed to load. Check your internet connection.');
+        return;
+      }
+
+      const customId = generateShortId();
+      logTech(`Initializing WebRTC Peer with ID: ${customId}`);
+      logTech('Configuring free Google STUN servers for NAT traversal...');
+
+      peer = new Peer(customId, {
+        debug: 1,
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:19302' },
+            { urls: 'stun:stun3.l.google.com:19302' },
+            { urls: 'stun:stun4.l.google.com:19302' }
+          ]
+        }
+      });
+
+      peer.on('open', (id) => {
+        myId = id;
+        myIdText.textContent = id;
+        serverDot.className = 'brand-dot online';
+        copyIdBtn.disabled = false;
+        copyLinkBtn.disabled = false;
+        connectChatBtn.disabled = false;
+        audioCallBtn.disabled = false;
+        videoCallBtn.disabled = false;
+        logTech(`Connected to PeerJS Signaling Server! Assigned ID: ${id}`);
+
+        // Auto-fill & connect chat if opened via Invite Link (?join=...)
+        const params = new URLSearchParams(window.location.search);
+        const joinId = params.get('join');
+        if (joinId && joinId !== id) {
+          remoteIdInput.value = joinId;
+          logTech(`Invite link detected! Auto-connecting text chat to ${joinId}...`);
+          connectDataChannel(joinId);
+        }
+      });
+
+      // Incoming Text Chat Connection
+      peer.on('connection', (conn) => {
+        logTech(`Incoming DataChannel connection from ${conn.peer}`);
+        setupDataConnection(conn);
+      });
+
+      // Incoming Audio/Video Call
+      peer.on('call', (call) => {
+        const callType = (call.metadata && call.metadata.callType) ? call.metadata.callType : 'video';
+        logTech(`Incoming ${callType.toUpperCase()} call from ${call.peer}`);
+
+        if (currentCall) {
+          logTech('Busy in another call; auto-rejecting incoming call.');
+          call.close();
+          return;
+        }
+
+        pendingIncomingCall = call;
+        incomingTitle.textContent = callType === 'audio' ? '📞 Incoming Audio Call' : '🎥 Incoming Video Call';
+        incomingFrom.textContent = `From: ${call.peer}`;
+        incomingModal.classList.add('open');
+        startRingtone();
+
+        // Ensure remote ID input is filled for convenience
+        if (!remoteIdInput.value.trim()) {
+          remoteIdInput.value = call.peer;
+        }
+      });
+
+      peer.on('disconnected', () => {
+        serverDot.className = 'brand-dot';
+        logTech('Disconnected from signaling server. Trying to reconnect...');
+        peer.reconnect();
+      });
+
+      peer.on('error', (err) => {
+        logTech(`PeerJS Error (${err.type}): ${err.message}`);
+        if (err.type === 'peer-unavailable') {
+          showToast('ID नहीं मिली — चेक करें कि सामने वाला ऑनलाइन है।');
+        } else if (err.type === 'unavailable-id') {
+          logTech('ID collision — regenerating...');
+          peer.destroy();
+          initPeer();
+        } else {
+          showToast(`Error: ${err.type}`);
+        }
+      });
+    }
+
+    // ==============================
+    // 4. Text Chat (WebRTC RTCDataChannel)
+    // ==============================
+    function connectDataChannel(targetId) {
+      if (!targetId) {
+        showToast('कृपया पहले Friend की ID डालें।');
+        return;
+      }
+      if (targetId === myId) {
+        showToast('अपनी ही ID पर कनेक्ट नहीं कर सकते — दूसरे डिवाइस/टैब पर खोलें।');
+        return;
+      }
+      if (dataConn && dataConn.open && dataConn.peer === targetId) {
+        showToast('चैट पहले से कनेक्ट है।');
+        return;
+      }
+      if (dataConn) {
+        dataConn.close();
+      }
+      logTech(`Opening P2P DataChannel to ${targetId}...`);
+      const conn = peer.connect(targetId, { reliable: true });
+      setupDataConnection(conn);
+    }
+
+    function setupDataConnection(conn) {
+      dataConn = conn;
+      remoteIdInput.value = conn.peer;
+
+      conn.on('open', () => {
+        logTech(`DataChannel OPEN with ${conn.peer} (Direct P2P Text Active)`);
+        connStatus.textContent = `Connected: ${conn.peer}`;
+        connStatus.classList.add('connected');
+        chatPeerLabel.textContent = `Online (${conn.peer})`;
+        chatInput.disabled = false;
+        chatInput.placeholder = 'Type a message...';
+        sendMsgBtn.disabled = false;
+        addChatMessage(`Connected with ${conn.peer}`, 'system');
+        showToast(`Connected to ${conn.peer}`);
+      });
+
+      conn.on('data', (payload) => {
+        if (!payload || typeof payload !== 'object') return;
+
+        if (payload.type === 'chat') {
+          typingIndicator.textContent = '';
+          addChatMessage(payload.text, 'peer');
+        } else if (payload.type === 'typing') {
+          typingIndicator.textContent = `${conn.peer} is typing...`;
+          clearTimeout(typingTimeout);
+          typingTimeout = setTimeout(() => { typingIndicator.textContent = ''; }, 1800);
+        } else if (payload.type === 'call-ended') {
+          logTech('Peer ended the call.');
+          cleanupCall('Call ended by peer');
+        } else if (payload.type === 'call-rejected') {
+          logTech('Peer declined the call.');
+          cleanupCall('Call declined');
+          showToast('सामने वाले ने कॉल Decline कर दी।');
+        }
+      });
+
+      conn.on('close', () => {
+        logTech(`DataChannel closed with ${conn.peer}`);
+        connStatus.textContent = 'Not Connected';
+        connStatus.classList.remove('connected');
+        chatPeerLabel.textContent = 'Offline';
+        chatInput.disabled = true;
+        chatInput.placeholder = 'Connect first to send message...';
+        sendMsgBtn.disabled = true;
+        typingIndicator.textContent = '';
+        addChatMessage(`Disconnected from ${conn.peer}`, 'system');
+      });
+
+      conn.on('error', (err) => {
+        logTech(`DataChannel Error: ${err}`);
+      });
+    }
+
+    function sendChatMessage() {
+      const text = chatInput.value.trim();
+      if (!text || !dataConn || !dataConn.open) return;
+      dataConn.send({ type: 'chat', text });
+      addChatMessage(text, 'me');
+      chatInput.value = '';
+    }
+
+    // ==============================
+    // 5. Audio & Video Calling (WebRTC MediaStream)
+    // ==============================
+    async function getMediaStream(callType) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Camera/Mic API blocked. Use HTTPS (Netlify/GitHub Pages) or localhost.');
+      }
+      const constraints = callType === 'video'
+        ? { audio: { echoCancellation: true, noiseSuppression: true }, video: { facingMode } }
+        : { audio: { echoCancellation: true, noiseSuppression: true }, video: false };
+
+      logTech(`Requesting local media (${callType})...`);
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    }
+
+    function attachIceLogger(call) {
+      // Monitor real WebRTC RTCPeerConnection ICE states
+      const checkPc = () => {
+        const pc = call.peerConnection;
+        if (!pc) return;
+        const updateIce = () => {
+          const state = pc.iceConnectionState || 'unknown';
+          iceStateLabel.textContent = `ICE: ${state}`;
+          logTech(`WebRTC ICE state -> ${state}`);
+          if (state === 'failed') {
+            showToast('Network/NAT ब्लॉक कर रहा है (Strict 4G/Firewall)। Wi-Fi पर ट्राई करें।');
+          }
+        };
+        pc.addEventListener('iceconnectionstatechange', updateIce);
+        updateIce();
+      };
+      setTimeout(checkPc, 200);
+    }
+
+    async function startCall(callType) {
+      const targetId = remoteIdInput.value.trim();
+      if (!targetId) {
+        showToast('कृपया पहले Friend की ID डालें।');
+        return;
+      }
+      if (targetId === myId) {
+        showToast('अपनी ही ID पर कॉल नहीं कर सकते।');
+        return;
+      }
+      if (currentCall) {
+        showToast('एक कॉल पहले से चल रही है।');
+        return;
+      }
+
+      // Connect text chat simultaneously if not already open
+      if (!dataConn || !dataConn.open || dataConn.peer !== targetId) {
+        connectDataChannel(targetId);
+      }
+
+      try {
+        currentCallType = callType;
+        localStream = await getMediaStream(callType);
+        setupLocalPreview(callType);
+
+        stageTitle.textContent = `Calling ${targetId}...`;
+        stageSubtitle.textContent = 'Waiting for the other person to accept...';
+        avatarRing.textContent = callType === 'audio' ? '📞' : '🎥';
+        avatarRing.classList.add('pulsing');
+
+        logTech(`Sending WebRTC ${callType.toUpperCase()} Offer to ${targetId}...`);
+        const call = peer.call(targetId, localStream, { metadata: { callType } });
+        bindCallEvents(call, callType);
+      } catch (err) {
+        logTech(`Media Error: ${err.message}`);
+        showToast(err.message);
+        cleanupCall();
+      }
+    }
+
+    async function acceptIncomingCall() {
+      stopRingtone();
+      incomingModal.classList.remove('open');
+      const call = pendingIncomingCall;
+      pendingIncomingCall = null;
+      if (!call) return;
+
+      const callType = (call.metadata && call.metadata.callType) ? call.metadata.callType : 'video';
+      currentCallType = callType;
+
+      try {
+        localStream = await getMediaStream(callType);
+        setupLocalPreview(callType);
+        logTech(`Answering ${callType.toUpperCase()} call from ${call.peer}...`);
+        call.answer(localStream);
+        bindCallEvents(call, callType);
+      } catch (err) {
+        logTech(`Answer Media Error: ${err.message}`);
+        showToast(err.message);
+        call.close();
+        cleanupCall();
+      }
+    }
+
+    function rejectIncomingCall() {
+      stopRingtone();
+      incomingModal.classList.remove('open');
+      if (pendingIncomingCall) {
+        if (dataConn && dataConn.open) {
+          dataConn.send({ type: 'call-rejected' });
+        }
+        pendingIncomingCall.close();
+        pendingIncomingCall = null;
+        logTech('Rejected incoming call.');
+      }
+    }
+
+    function setupLocalPreview(callType) {
+      isMuted = false;
+      isCamOff = false;
+      muteBtn.disabled = false;
+      endCallBtn.disabled = false;
+      muteBtn.classList.remove('ctrl-off');
+      muteBtn.textContent = '🎤 Mic On';
+
+      if (callType === 'video') {
+        localVideo.srcObject = localStream;
+        localVideo.style.display = 'block';
+        camBtn.disabled = false;
+        flipCamBtn.disabled = false;
+        camBtn.classList.remove('ctrl-off');
+        camBtn.textContent = '📷 Cam On';
+      } else {
+        localVideo.style.display = 'none';
+        camBtn.disabled = true;
+        flipCamBtn.disabled = true;
+      }
+    }
+
+    function bindCallEvents(call, callType) {
+      currentCall = call;
+      audioCallBtn.disabled = true;
+      videoCallBtn.disabled = true;
+      attachIceLogger(call);
+
+      let streamAttached = false;
+
+      call.on('stream', (remoteStream) => {
+        if (streamAttached && remoteVideo.srcObject === remoteStream) return;
+        streamAttached = true;
+
+        logTech(`Remote ${callType.toUpperCase()} MediaStream received! Live P2P active.`);
+        remoteVideo.srcObject = remoteStream;
+        remoteVideo.play().catch(() => {});
+
+        callBadge.style.display = 'flex';
+        callModeText.textContent = callType === 'video' ? 'Video Live' : 'Audio Live';
+        startTimer();
+
+        if (callType === 'video') {
+          remoteVideo.style.display = 'block';
+          stagePlaceholder.style.display = 'none';
+        } else {
+          // Keep audio element active even when hidden
+          remoteVideo.style.display = 'none';
+          stagePlaceholder.style.display = 'block';
+          avatarRing.textContent = '🔊';
+          avatarRing.classList.add('pulsing');
+          stageTitle.textContent = `Audio Call with ${call.peer}`;
+          stageSubtitle.textContent = 'Direct P2P Voice Stream Active';
+        }
+      });
+
+      call.on('close', () => {
+        logTech('Media call closed.');
+        cleanupCall('Call ended');
+      });
+
+      call.on('error', (err) => {
+        logTech(`Call Error: ${err}`);
+        cleanupCall('Call error');
+      });
+    }
+
+    function endCallByUser() {
+      if (dataConn && dataConn.open) {
+        dataConn.send({ type: 'call-ended' });
+      }
+      if (currentCall) {
+        currentCall.close();
+      }
+      cleanupCall('Call ended');
+    }
+
+    function cleanupCall(reasonText = '') {
+      stopRingtone();
+      stopTimer();
+
+      if (localStream) {
+        localStream.getTracks().forEach(track => track.stop());
+        localStream = null;
+      }
+      currentCall = null;
+
+      remoteVideo.srcObject = null;
+      remoteVideo.style.display = 'none';
+      localVideo.srcObject = null;
+      localVideo.style.display = 'none';
+
+      stagePlaceholder.style.display = 'block';
+      avatarRing.classList.remove('pulsing');
+      avatarRing.textContent = '📡';
+      stageTitle.textContent = reasonText || 'Ready for Direct P2P Call';
+      stageSubtitle.textContent = 'अपना Invite Link दूसरे फोन/लैपटॉप पर खोलें, या सामने वाले की ID डालकर कॉल शुरू करें।';
+      callBadge.style.display = 'none';
+      iceStateLabel.textContent = 'ICE: idle';
+
+      muteBtn.disabled = true;
+      camBtn.disabled = true;
+      flipCamBtn.disabled = true;
+      endCallBtn.disabled = true;
+      muteBtn.classList.remove('ctrl-off');
+      camBtn.classList.remove('ctrl-off');
+
+      if (myId) {
+        audioCallBtn.disabled = false;
+        videoCallBtn.disabled = false;
+      }
+    }
+
+    // ==============================
+    // 6. Controls: Mute, Camera Toggle, Switch Front/Back Cam
+    // ==============================
+    muteBtn.addEventListener('click', () => {
+      if (!localStream) return;
+      const audioTrack = localStream.getAudioTracks()[0];
+      if (!audioTrack) return;
+      isMuted = !isMuted;
+      audioTrack.enabled = !isMuted;
+      muteBtn.textContent = isMuted ? '🔇 Mic Off' : '🎤 Mic On';
+      muteBtn.classList.toggle('ctrl-off', isMuted);
+    });
+
+    camBtn.addEventListener('click', () => {
+      if (!localStream) return;
+      const videoTrack = localStream.getVideoTracks()[0];
+      if (!videoTrack) return;
+      isCamOff = !isCamOff;
+      videoTrack.enabled = !isCamOff;
+      camBtn.textContent = isCamOff ? '🚫 Cam Off' : '📷 Cam On';
+      camBtn.classList.toggle('ctrl-off', isCamOff);
+    });
+
+    flipCamBtn.addEventListener('click', async () => {
+      if (!localStream || !currentCall || currentCallType !== 'video') return;
+      try {
+        facingMode = facingMode === 'user' ? 'environment' : 'user';
+        const newStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode },
+          audio: false
+        });
+        const newVideoTrack = newStream.getVideoTracks()[0];
+        const oldVideoTrack = localStream.getVideoTracks()[0];
+
+        // Replace track live in RTCPeerConnection without dropping the call
+        const pc = currentCall.peerConnection;
+        if (pc) {
+          const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+          if (sender) await sender.replaceTrack(newVideoTrack);
+        }
+
+        if (oldVideoTrack) {
+          oldVideoTrack.stop();
+          localStream.removeTrack(oldVideoTrack);
+        }
+        localStream.addTrack(newVideoTrack);
+        localVideo.srcObject = localStream;
+        localVideo.classList.toggle('back-cam', facingMode === 'environment');
+        logTech(`Switched camera to: ${facingMode}`);
+      } catch (err) {
+        logTech(`Camera flip unavailable: ${err.message}`);
+        showToast('दूसरा कैमरा उपलब्ध नहीं है।');
+      }
+    });
+
+    // ==============================
+    // 7. UI Button Listeners
+    // ==============================
+    copyIdBtn.addEventListener('click', () => {
+      navigator.clipboard.writeText(myId).then(() => showToast(`ID Copied: ${myId}`));
+    });
+
+    copyLinkBtn.addEventListener('click', () => {
+      const base = window.location.origin + window.location.pathname;
+      const inviteUrl = `${base}?join=${encodeURIComponent(myId)}`;
+      navigator.clipboard.writeText(inviteUrl).then(() => showToast('Invite Link Copied! इसे दूसरे डिवाइस पर खोलें।'));
+    });
+
+    connectChatBtn.addEventListener('click', () => connectDataChannel(remoteIdInput.value.trim()));
+    audioCallBtn.addEventListener('click', () => startCall('audio'));
+    videoCallBtn.addEventListener('click', () => startCall('video'));
+    endCallBtn.addEventListener('click', endCallByUser);
+    acceptCallBtn.addEventListener('click', acceptIncomingCall);
+    rejectCallBtn.addEventListener('click', rejectIncomingCall);
+
+    sendMsgBtn.addEventListener('click', sendChatMessage);
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        sendChatMessage();
+      } else if (dataConn && dataConn.open) {
+        dataConn.send({ type: 'typing' });
+      }
+    });
+
+    // Start app
+    initPeer();
+  </script>
+</body>
+</html>
